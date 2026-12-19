@@ -97,3 +97,8 @@ Vault files live in %LOCALAPPDATA%/AltDesk, outside the repository. DPAPI backup
 - Persist custom prefix, digit count and password length locally.
 - Remove embedded browser close confirmation.
 - Manual sign-in landing page and updater unchanged.
+
+### v1.3.5
+- Separate Sign In and Sign Up buttons open official Roblox pages in the embedded browser.
+- Manual form entry; no automatic filling or submission.
+- Existing preferences and updater retained.
