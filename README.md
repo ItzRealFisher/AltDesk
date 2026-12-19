@@ -92,3 +92,8 @@ Vault files live in %LOCALAPPDATA%/AltDesk, outside the repository. DPAPI backup
 - Added individual credential copy buttons and password visibility toggle.
 - Enlarged dashboard and added embedded sign-in window close confirmation and minimum size.
 - Existing updater unchanged. Windows runtime verification pending.
+
+### v1.3.4
+- Persist custom prefix, digit count and password length locally.
+- Remove embedded browser close confirmation.
+- Manual sign-in landing page and updater unchanged.
