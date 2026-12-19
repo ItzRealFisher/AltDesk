@@ -87,3 +87,8 @@ Vault files live in %LOCALAPPDATA%/AltDesk, outside the repository. DPAPI backup
 - Embedded manual Roblox sign-in via pywebview and WebView2 in a separate process.
 - No credential injection, registration automation or cookie extraction.
 - Windows runtime verification pending.
+
+### v1.3.3
+- Added individual credential copy buttons and password visibility toggle.
+- Enlarged dashboard and added embedded sign-in window close confirmation and minimum size.
+- Existing updater unchanged. Windows runtime verification pending.
