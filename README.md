@@ -17,6 +17,11 @@ Lightweight Windows account organizer and credential generator. Manual registrat
 
 ## Changelog
 
+### 1.1.1
+- Reset inherited PyInstaller environment during updater restart to address missing Python DLL errors.
+- Windows runtime verification pending.
+
+
 ### 1.1.0
 - Custom username prefix and 2–6 random digits.
 - Configurable password length (16–32 characters).
