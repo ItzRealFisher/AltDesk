@@ -11,7 +11,7 @@ ROOT.mkdir(parents=True, exist_ok=True)
 FILE = ROOT / "vault.dpapi"
 LEGACY = ROOT / "vault.bin"
 MAGIC = b"ALTD1"
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 logging.basicConfig(filename=ROOT / "startup.log", level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 def key(password, salt):
     return Scrypt(salt=salt, length=32, n=2**15, r=8, p=1).derive(password.encode())
@@ -139,7 +139,11 @@ try {
                 self.after(0,lambda:messagebox.showerror("AltDesk","Update failed. See startup.log."))
         threading.Thread(target=worker,daemon=True).start()
     def install_update(self,script,exe,staged):
-        subprocess.Popen(["powershell.exe","-NoProfile","-ExecutionPolicy","RemoteSigned","-File",str(script),str(os.getpid()),str(exe),str(staged)],creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+        env=os.environ.copy()
+        for name in list(env):
+            if name.startswith("_PYI_") or name=="_MEIPASS2": env.pop(name,None)
+        env["PYINSTALLER_RESET_ENVIRONMENT"]="1"
+        subprocess.Popen(["powershell.exe","-NoProfile","-ExecutionPolicy","RemoteSigned","-File",str(script),str(os.getpid()),str(exe),str(staged)],creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0),env=env)
         self.destroy()
     def report_callback_exception(self,typ,value,tb):
         logging.error("UI callback failed",exc_info=(typ,value,tb))
