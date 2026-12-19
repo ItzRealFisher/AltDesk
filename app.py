@@ -11,7 +11,7 @@ ROOT.mkdir(parents=True, exist_ok=True)
 FILE = ROOT / "vault.dpapi"
 LEGACY = ROOT / "vault.bin"
 MAGIC = b"ALTD1"
-VERSION = "1.1.2"
+VERSION = "1.2.0"
 logging.basicConfig(filename=ROOT / "startup.log", level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 def key(password, salt):
     return Scrypt(salt=salt, length=32, n=2**15, r=8, p=1).derive(password.encode())
@@ -189,12 +189,26 @@ try {
         except Exception:
             self.rows.insert(index,r); messagebox.showerror("AltDesk","Save failed"); return
         self.refresh()
+    def edit(self,r):
+        name=simpledialog.askstring("Edit account","Username",initialvalue=r["username"],parent=self)
+        if not name or not name.strip(): return
+        name=name.strip()
+        if any(x is not r and x["username"].lower()==name.lower() for x in self.rows):
+            messagebox.showwarning("AltDesk","Username already saved"); return
+        note=simpledialog.askstring("Edit account","Notes",initialvalue=r.get("notes",""),parent=self)
+        if note is None: return
+        old=r.copy(); r.update(username=name,notes=note)
+        try: self.save()
+        except Exception:
+            r.clear(); r.update(old); messagebox.showerror("AltDesk","Save failed"); return
+        self.refresh()
     def refresh(self):
         for w in self.list.winfo_children(): w.destroy()
         for r in self.rows:
             if self.search.get().lower() not in r["username"].lower(): continue
             row=c.CTkFrame(self.list); row.pack(fill="x",pady=3)
             c.CTkLabel(row,text=r["username"]+"  |  "+r["pc"]).pack(side="left",padx=8)
+            c.CTkButton(row,text="Edit",width=55,command=lambda r=r:self.edit(r)).pack(side="right",padx=3)
             c.CTkButton(row,text="Delete",width=60,command=lambda r=r:self.remove(r)).pack(side="right",padx=3)
             for label,field in [("Copy user","username"),("Copy password","password")]:
                 c.CTkButton(row,text=label,width=100,command=lambda r=r,f=field:self.copy(r[f])).pack(side="right",padx=3,pady=5)
