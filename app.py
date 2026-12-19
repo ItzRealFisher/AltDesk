@@ -11,7 +11,7 @@ ROOT.mkdir(parents=True, exist_ok=True)
 FILE = ROOT / "vault.dpapi"
 LEGACY = ROOT / "vault.bin"
 MAGIC = b"ALTD1"
-VERSION = "1.1.1"
+VERSION = "1.1.2"
 logging.basicConfig(filename=ROOT / "startup.log", level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 def key(password, salt):
     return Scrypt(salt=salt, length=32, n=2**15, r=8, p=1).derive(password.encode())
@@ -30,8 +30,12 @@ class App(c.CTk):
         self.title("AltDesk "+VERSION)
         self.geometry("850x620")
         self.update_idletasks()
-        self.after(150,self.unlock)
-        self.after(1500,lambda:self.check_updates(silent=True))
+        self.gate=c.CTkLabel(self,text="Checking for updates...",font=("Segoe UI",22)); self.gate.pack(pady=40)
+        self.after(150,lambda:self.check_updates(silent=True))
+    def open_dashboard(self):
+        if not self.ready:
+            self.gate.destroy()
+            self.unlock()
     def unlock(self):
         try:
             if FILE.exists():
@@ -89,17 +93,20 @@ class App(c.CTk):
                 self.after(0,lambda:self.offer_update(release,tag,newer,silent))
             except Exception:
                 logging.exception("Update check failed")
-                if not silent: self.after(0,lambda:messagebox.showinfo("AltDesk","No release available or update check failed."))
+                if not self.ready: self.after(0,self.open_dashboard)
+                elif not silent: self.after(0,lambda:messagebox.showinfo("AltDesk","No release available or update check failed."))
             finally: self.checking=False
         threading.Thread(target=worker,daemon=True).start()
     def offer_update(self,release,tag,newer,silent):
         if not newer:
+            if not self.ready: self.open_dashboard()
             if not silent: messagebox.showinfo("AltDesk","You are up to date! Version "+VERSION)
             return
         if not getattr(sys,"frozen",False):
             webbrowser.open("https://github.com/ItzRealFisher/AltDesk/releases/latest")
             return
-        if not messagebox.askyesno("AltDesk","Install "+tag+" and restart?"): return
+        if not messagebox.askyesno("AltDesk","Update "+tag+" is required. Install now? Selecting No closes AltDesk."):
+            self.destroy(); return
         def worker():
             try:
                 base="https://github.com/ItzRealFisher/AltDesk/releases/download/"+tag+"/"
@@ -136,8 +143,12 @@ try {
                 self.after(0,lambda:self.install_update(script,exe,staged))
             except Exception:
                 logging.exception("Update download failed")
-                self.after(0,lambda:messagebox.showerror("AltDesk","Update failed. See startup.log."))
+                self.after(0,lambda:self.update_failed(release,tag))
         threading.Thread(target=worker,daemon=True).start()
+    def update_failed(self,release,tag):
+        if messagebox.askretrycancel("AltDesk","Required update failed. See startup.log. Retry?"):
+            self.offer_update(release,tag,True,False)
+        else: self.destroy()
     def install_update(self,script,exe,staged):
         env=os.environ.copy()
         for name in list(env):
