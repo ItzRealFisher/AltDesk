@@ -1,4 +1,4 @@
-import os, json, secrets, string, webbrowser
+import os, json, secrets, string, webbrowser, logging, threading, urllib.request, re
 from pathlib import Path
 from tkinter import messagebox, simpledialog, filedialog
 import customtkinter as c
@@ -9,6 +9,8 @@ ROOT = Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "AltDesk"
 ROOT.mkdir(parents=True, exist_ok=True)
 FILE = ROOT / "vault.bin"
 MAGIC = b"ALTD1"
+VERSION = "1.0.2"
+logging.basicConfig(filename=ROOT / "startup.log", level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 def key(password, salt):
     return Scrypt(salt=salt, length=32, n=2**15, r=8, p=1).derive(password.encode())
 def decrypt(raw, password):
@@ -23,9 +25,12 @@ class App(c.CTk):
     def __init__(self):
         super().__init__()
         self.ready=False
-        self.withdraw()
-        self.title("AltDesk 1.0")
+        self.title("AltDesk "+VERSION)
         self.geometry("850x620")
+        self.update_idletasks()
+        self.after(150,self.unlock)
+    def unlock(self):
+        logging.info("Unlock started")
         self.password=simpledialog.askstring("AltDesk","Enter master password (12+ characters for a new vault)",show="*",parent=self)
         if not self.password: self.destroy(); return
         try:
@@ -35,8 +40,9 @@ class App(c.CTk):
                 if simpledialog.askstring("AltDesk","Confirm master password",show="*",parent=self)!=self.password: raise ValueError("Passwords do not match")
                 self.rows=[]; self.save()
         except Exception as exc:
+            logging.exception("Vault unlock failed")
             detail = str(exc) if isinstance(exc, (ValueError, OSError)) else type(exc).__name__
-            messagebox.showerror("AltDesk","Could not unlock or create vault: "+detail,parent=self); self.destroy(); return
+            messagebox.showerror("AltDesk","Could not unlock or create vault: "+detail,parent=self); self.after(100,self.unlock); return
         self.deiconify()
         c.CTkLabel(self,text="AltDesk",font=("Segoe UI",30,"bold")).pack(pady=14)
         self.user=c.CTkEntry(self,placeholder_text="Username",width=350); self.user.pack(pady=4)
@@ -50,6 +56,27 @@ class App(c.CTk):
         self.list=c.CTkScrollableFrame(self); self.list.pack(fill="both",expand=True,padx=20,pady=10)
         self.refresh()
         self.ready=True
+        logging.info("Dashboard ready")
+        c.CTkButton(self,text="Check for updates",command=self.check_updates).pack(pady=5)
+    def check_updates(self):
+        def worker():
+            try:
+                with urllib.request.urlopen("https://api.github.com/repos/ItzRealFisher/AltDesk/releases/latest",timeout=10) as response:
+                    release=json.load(response)
+                tag=release["tag_name"].lstrip("v")
+                newer=bool(re.fullmatch(r"\d+\.\d+\.\d+",tag)) and tuple(map(int,tag.split(".")))>tuple(map(int,VERSION.split(".")))
+                self.after(0,lambda: self.offer_update(tag,newer))
+            except Exception:
+                self.after(0,lambda:messagebox.showinfo("AltDesk","No published release found or update check unavailable."))
+        threading.Thread(target=worker,daemon=True).start()
+    def offer_update(self,tag,newer):
+        if newer:
+            if messagebox.askyesno("AltDesk","Version "+tag+" is available. Open release downloads?"):
+                webbrowser.open("https://github.com/ItzRealFisher/AltDesk/releases/latest")
+        else: messagebox.showinfo("AltDesk","You are up to date.")
+    def report_callback_exception(self,typ,value,tb):
+        logging.error("UI callback failed",exc_info=(typ,value,tb))
+        messagebox.showerror("AltDesk","Unexpected error. See startup.log in "+str(ROOT))
     def save(self):
         tmp=FILE.with_suffix(".tmp"); tmp.write_bytes(encrypt(self.rows,self.password)); os.replace(tmp,FILE)
     def generate(self):
@@ -83,5 +110,4 @@ class App(c.CTk):
                 c.CTkButton(row,text=label,width=100,command=lambda r=r,f=field:self.copy(r[f])).pack(side="right",padx=3,pady=5)
 if __name__=="__main__":
     app=App()
-    if app.ready:
-        app.mainloop()
+    app.mainloop()
