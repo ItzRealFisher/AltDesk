@@ -11,7 +11,7 @@ ROOT.mkdir(parents=True, exist_ok=True)
 FILE = ROOT / "vault.dpapi"
 LEGACY = ROOT / "vault.bin"
 MAGIC = b"ALTD1"
-VERSION = "1.3.3"
+VERSION = "1.3.4"
 logging.basicConfig(filename=ROOT / "startup.log", level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 def key(password, salt):
     return Scrypt(salt=salt, length=32, n=2**15, r=8, p=1).derive(password.encode())
@@ -60,9 +60,16 @@ class App(c.CTk):
         self.deiconify()
         c.CTkLabel(self,text="AltDesk",font=("Segoe UI",30,"bold")).pack(pady=14)
         settings=c.CTkFrame(self); settings.pack(pady=4)
-        self.prefix=c.CTkEntry(settings,placeholder_text="Username prefix",width=180); self.prefix.pack(side="left",padx=4); self.prefix.insert(0,"Alt")
-        self.digits=c.CTkOptionMenu(settings,values=["2","3","4","5","6"],width=80); self.digits.pack(side="left",padx=4); self.digits.set("4")
-        self.length=c.CTkOptionMenu(settings,values=["16","20","24","32"],width=80); self.length.pack(side="left",padx=4); self.length.set("24")
+        try:
+            prefs=json.loads((ROOT/"preferences.json").read_text(encoding="utf-8"))
+            if not isinstance(prefs,dict): prefs={}
+        except (OSError,ValueError): prefs={}
+        self.prefix=c.CTkEntry(settings,placeholder_text="Username prefix",width=180); self.prefix.pack(side="left",padx=4); self.prefix.insert(0,str(prefs.get("prefix","Alt")))
+        self.digits=c.CTkOptionMenu(settings,values=["2","3","4","5","6"],width=80); self.digits.pack(side="left",padx=4); self.digits.set(prefs.get("digits") if prefs.get("digits") in ["2","3","4","5","6"] else "4")
+        self.length=c.CTkOptionMenu(settings,values=["16","20","24","32"],width=80); self.length.pack(side="left",padx=4); self.length.set(prefs.get("length") if prefs.get("length") in ["16","20","24","32"] else "24")
+        self.prefix.bind("<KeyRelease>",lambda e:self.save_preferences())
+        self.digits.configure(command=lambda v:self.save_preferences())
+        self.length.configure(command=lambda v:self.save_preferences())
         self.user=c.CTkEntry(self,placeholder_text="Username",width=350); self.user.pack(pady=4)
         self.pw=c.CTkEntry(self,placeholder_text="Password",show="*",width=350); self.pw.pack(pady=4)
         credentials=c.CTkFrame(self); credentials.pack(pady=4)
@@ -200,7 +207,12 @@ try {
         messagebox.showerror("AltDesk","Unexpected error. See startup.log in "+str(ROOT))
     def save(self):
         tmp=FILE.with_suffix(".tmp"); tmp.write_bytes(win32crypt.CryptProtectData(json.dumps(self.rows).encode(),"AltDesk",None,None,None,0)); os.replace(tmp,FILE)
+    def save_preferences(self):
+        try:
+            (ROOT/"preferences.json").write_text(json.dumps(dict(prefix=self.prefix.get(),digits=self.digits.get(),length=self.length.get())),encoding="utf-8")
+        except OSError: logging.exception("Preferences save failed")
     def generate(self):
+        self.save_preferences()
         self.user.delete(0,"end"); self.user.insert(0,(self.prefix.get().strip() or "Alt")[:20-int(self.digits.get())]+"".join(secrets.choice(string.digits) for _ in range(int(self.digits.get()))))
         self.pw.delete(0,"end"); self.pw.insert(0,"".join(secrets.choice(string.ascii_letters+string.digits+"!@#$%") for _ in range(int(self.length.get()))))
     def add(self):
@@ -263,7 +275,7 @@ if __name__=="__main__":
     if "--signin" in sys.argv:
         try:
             import webview
-            webview.create_window("AltDesk - Roblox sign-in","https://www.roblox.com/login",width=1000,height=760,min_size=(640,480),confirm_close=True)
+            webview.create_window("AltDesk - Roblox sign-in","https://www.roblox.com/login",width=1000,height=760,min_size=(640,480),confirm_close=False)
             webview.start(gui="edgechromium",private_mode=True)
         except Exception:
             logging.exception("Embedded sign-in failed")
