@@ -11,7 +11,7 @@ ROOT.mkdir(parents=True, exist_ok=True)
 FILE = ROOT / "vault.dpapi"
 LEGACY = ROOT / "vault.bin"
 MAGIC = b"ALTD1"
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 logging.basicConfig(filename=ROOT / "startup.log", level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 def key(password, salt):
     return Scrypt(salt=salt, length=32, n=2**15, r=8, p=1).derive(password.encode())
@@ -61,7 +61,7 @@ class App(c.CTk):
         self.pw=c.CTkEntry(self,placeholder_text="Password",show="*",width=350); self.pw.pack(pady=4)
         self.pc=c.CTkOptionMenu(self,values=["Unassigned","Main PC","Mini PC","AMD PC"]); self.pc.pack(pady=4)
         bar=c.CTkFrame(self); bar.pack(pady=8)
-        for title,fn in [("Generate",self.generate),("Open signup",lambda:webbrowser.open("https://www.roblox.com/signup")),("Save account",self.add),("Backup",self.backup)]:
+        for title,fn in [("Generate",self.generate),("Roblox sign-in",self.open_signin),("Save account",self.add),("Backup",self.backup)]:
             c.CTkButton(bar,text=title,command=fn,fg_color="#7044ad",width=120).pack(side="left",padx=4,pady=6)
         self.search=c.CTkEntry(self,placeholder_text="Search accounts",width=350); self.search.pack(pady=5)
         self.search.bind("<KeyRelease>",lambda e:self.refresh())
@@ -71,6 +71,18 @@ class App(c.CTk):
         c.CTkButton(self,text="Open RoPilot",command=self.open_ropilot).pack(pady=4)
         logging.info("Dashboard ready")
         c.CTkButton(self,text="Check for updates",command=self.check_updates).pack(pady=5)
+    def open_signin(self):
+        if getattr(self,"browser_process",None) and self.browser_process.poll() is None:
+            messagebox.showinfo("AltDesk","The Roblox sign-in window is already open.")
+            return
+        env=os.environ.copy()
+        env["PYINSTALLER_RESET_ENVIRONMENT"]="1"
+        args=[sys.executable] if getattr(sys,"frozen",False) else [sys.executable,str(Path(__file__).resolve())]
+        try:
+            self.browser_process=subprocess.Popen(args+["--signin"],env=env)
+        except OSError:
+            logging.exception("Sign-in window launch failed")
+            messagebox.showerror("AltDesk","Could not open sign-in window. See startup.log.")
     def open_ropilot(self):
         config=ROOT/"ropilot-path.txt"
         path=config.read_text().strip() if config.exists() else ""
@@ -230,5 +242,17 @@ try {
             for label,field in [("Copy user","username"),("Copy password","password")]:
                 c.CTkButton(row,text=label,width=100,command=lambda r=r,f=field:self.copy(r[f])).pack(side="right",padx=3,pady=5)
 if __name__=="__main__":
-    app=App()
-    app.mainloop()
+    if "--signin" in sys.argv:
+        try:
+            import webview
+            webview.create_window("AltDesk - Roblox sign-in","https://www.roblox.com/login",width=1000,height=760)
+            webview.start(gui="edgechromium",private_mode=True)
+        except Exception:
+            logging.exception("Embedded sign-in failed")
+            import tkinter as tk
+            root=tk.Tk(); root.withdraw()
+            messagebox.showerror("AltDesk","Embedded browser could not start. Check Microsoft Edge WebView2 Runtime and startup.log.")
+            root.destroy()
+    else:
+        app=App()
+        app.mainloop()
