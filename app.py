@@ -1,4 +1,4 @@
-import os, json, secrets, string, webbrowser, logging, threading, urllib.request, re
+import os, json, secrets, string, webbrowser, logging, threading, urllib.request, re, sys, hashlib, subprocess, tempfile
 from pathlib import Path
 from tkinter import messagebox, simpledialog, filedialog
 import customtkinter as c
@@ -9,7 +9,7 @@ ROOT = Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "AltDesk"
 ROOT.mkdir(parents=True, exist_ok=True)
 FILE = ROOT / "vault.bin"
 MAGIC = b"ALTD1"
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 logging.basicConfig(filename=ROOT / "startup.log", level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 def key(password, salt):
     return Scrypt(salt=salt, length=32, n=2**15, r=8, p=1).derive(password.encode())
@@ -29,6 +29,7 @@ class App(c.CTk):
         self.geometry("850x620")
         self.update_idletasks()
         self.after(150,self.unlock)
+        self.after(1500,lambda:self.check_updates(silent=True))
     def unlock(self):
         logging.info("Unlock started")
         self.password=simpledialog.askstring("AltDesk","Enter master password (12+ characters for a new vault)",show="*",parent=self)
@@ -58,22 +59,71 @@ class App(c.CTk):
         self.ready=True
         logging.info("Dashboard ready")
         c.CTkButton(self,text="Check for updates",command=self.check_updates).pack(pady=5)
-    def check_updates(self):
+    def check_updates(self,silent=False):
+        if getattr(self,"checking",False): return
+        self.checking=True
         def worker():
             try:
-                with urllib.request.urlopen("https://api.github.com/repos/ItzRealFisher/AltDesk/releases/latest",timeout=10) as response:
+                with urllib.request.urlopen("https://api.github.com/repos/ItzRealFisher/AltDesk/releases/latest",timeout=15) as response:
                     release=json.load(response)
-                tag=release["tag_name"].lstrip("v")
-                newer=bool(re.fullmatch(r"\d+\.\d+\.\d+",tag)) and tuple(map(int,tag.split(".")))>tuple(map(int,VERSION.split(".")))
-                self.after(0,lambda: self.offer_update(tag,newer))
+                tag=release["tag_name"]
+                if not re.fullmatch(r"v?\d+\.\d+\.\d+",tag): raise ValueError("Invalid version")
+                newer=tuple(map(int,tag.lstrip("v").split(".")))>tuple(map(int,VERSION.split(".")))
+                self.after(0,lambda:self.offer_update(release,tag,newer,silent))
             except Exception:
-                self.after(0,lambda:messagebox.showinfo("AltDesk","No published release found or update check unavailable."))
+                logging.exception("Update check failed")
+                if not silent: self.after(0,lambda:messagebox.showinfo("AltDesk","No release available or update check failed."))
+            finally: self.checking=False
         threading.Thread(target=worker,daemon=True).start()
-    def offer_update(self,tag,newer):
-        if newer:
-            if messagebox.askyesno("AltDesk","Version "+tag+" is available. Open release downloads?"):
-                webbrowser.open("https://github.com/ItzRealFisher/AltDesk/releases/latest")
-        else: messagebox.showinfo("AltDesk","You are up to date.")
+    def offer_update(self,release,tag,newer,silent):
+        if not newer:
+            if not silent: messagebox.showinfo("AltDesk","You are up to date.")
+            return
+        if not getattr(sys,"frozen",False):
+            webbrowser.open("https://github.com/ItzRealFisher/AltDesk/releases/latest")
+            return
+        if not messagebox.askyesno("AltDesk","Install "+tag+" and restart?"): return
+        def worker():
+            try:
+                base="https://github.com/ItzRealFisher/AltDesk/releases/download/"+tag+"/"
+                assets={a["name"]:a for a in release["assets"]}
+                asset=assets["AltDesk.exe"]
+                if asset["browser_download_url"]!=base+"AltDesk.exe": raise ValueError("Unexpected asset URL")
+                digest=asset.get("digest") or ""
+                if not re.fullmatch(r"sha256:[0-9a-f]{64}",digest): raise ValueError("Missing GitHub asset digest")
+                exe=Path(sys.executable).resolve()
+                folder=Path(tempfile.mkdtemp(prefix="altdesk-update-"))
+                staged=folder/"AltDesk.exe"
+                h=hashlib.sha256()
+                with urllib.request.urlopen(base+"AltDesk.exe",timeout=60) as response, staged.open("wb") as out:
+                    while True:
+                        chunk=response.read(1024*1024)
+                        if not chunk: break
+                        out.write(chunk); h.update(chunk)
+                if h.hexdigest()!=digest[7:]: raise ValueError("Checksum mismatch")
+                script=folder/"install.ps1"
+                script.write_text("""param([int]$OldPid,[string]$Target,[string]$Staged)
+$ErrorActionPreference = 'Stop'
+Wait-Process -Id $OldPid -ErrorAction SilentlyContinue
+$backup = $Target + '.previous'
+try {
+ Copy-Item -LiteralPath $Target -Destination $backup -Force
+ Copy-Item -LiteralPath $Staged -Destination $Target -Force
+ Start-Process -FilePath $Target
+} catch {
+ if (Test-Path -LiteralPath $backup) { Copy-Item -LiteralPath $backup -Destination $Target -Force }
+ Add-Content -LiteralPath (Join-Path $env:LOCALAPPDATA 'AltDesk/startup.log') -Value $_.Exception.Message
+ Start-Process -FilePath $Target
+}
+""",encoding="utf-8")
+                self.after(0,lambda:self.install_update(script,exe,staged))
+            except Exception:
+                logging.exception("Update download failed")
+                self.after(0,lambda:messagebox.showerror("AltDesk","Update failed. See startup.log."))
+        threading.Thread(target=worker,daemon=True).start()
+    def install_update(self,script,exe,staged):
+        subprocess.Popen(["powershell.exe","-NoProfile","-ExecutionPolicy","RemoteSigned","-File",str(script),str(os.getpid()),str(exe),str(staged)],creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+        self.destroy()
     def report_callback_exception(self,typ,value,tb):
         logging.error("UI callback failed",exc_info=(typ,value,tb))
         messagebox.showerror("AltDesk","Unexpected error. See startup.log in "+str(ROOT))
