@@ -17,6 +17,12 @@ Lightweight Windows account organizer and credential generator. Manual registrat
 
 ## Changelog
 
+### 1.2.0
+- Added account username editing and notes with duplicate checks.
+- Retained mandatory startup updates for end-to-end testing.
+- Embedded signup and webhook settings remain pending.
+
+
 ### 1.1.2
 - Check for published updates before opening the dashboard.
 - Require installation when a newer release is detected; declining closes the app.
