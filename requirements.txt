@@ -2,3 +2,4 @@ customtkinter==5.2.2
 cryptography>=44,<49
 pyinstaller>=6,<7
 pywin32>=308,<312
+pywebview>=5.4,<7
