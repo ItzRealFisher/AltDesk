@@ -2,14 +2,16 @@ import os, json, secrets, string, webbrowser, logging, threading, urllib.request
 from pathlib import Path
 from tkinter import messagebox, simpledialog, filedialog
 import customtkinter as c
+import win32crypt
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 ROOT = Path(os.getenv("LOCALAPPDATA", str(Path.home()))) / "AltDesk"
 ROOT.mkdir(parents=True, exist_ok=True)
-FILE = ROOT / "vault.bin"
+FILE = ROOT / "vault.dpapi"
+LEGACY = ROOT / "vault.bin"
 MAGIC = b"ALTD1"
-VERSION = "1.0.3"
+VERSION = "1.0.4"
 logging.basicConfig(filename=ROOT / "startup.log", level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 def key(password, salt):
     return Scrypt(salt=salt, length=32, n=2**15, r=8, p=1).derive(password.encode())
@@ -31,19 +33,20 @@ class App(c.CTk):
         self.after(150,self.unlock)
         self.after(1500,lambda:self.check_updates(silent=True))
     def unlock(self):
-        logging.info("Unlock started")
-        self.password=simpledialog.askstring("AltDesk","Enter master password (12+ characters for a new vault)",show="*",parent=self)
-        if not self.password: self.destroy(); return
         try:
-            if FILE.exists(): self.rows=decrypt(FILE.read_bytes(),self.password)
+            if FILE.exists():
+                self.rows=json.loads(win32crypt.CryptUnprotectData(FILE.read_bytes(),None,None,None,0)[1])
             else:
-                if len(self.password)<12: raise ValueError("Use at least 12 characters")
-                if simpledialog.askstring("AltDesk","Confirm master password",show="*",parent=self)!=self.password: raise ValueError("Passwords do not match")
-                self.rows=[]; self.save()
-        except Exception as exc:
-            logging.exception("Vault unlock failed")
-            detail = str(exc) if isinstance(exc, (ValueError, OSError)) else type(exc).__name__
-            messagebox.showerror("AltDesk","Could not unlock or create vault: "+detail,parent=self); self.after(100,self.unlock); return
+                self.rows=[]
+                if LEGACY.exists() and messagebox.askyesno("AltDesk","Import your old encrypted vault? This requires the old password once."):
+                    old=simpledialog.askstring("Migration","Old master password",show="*",parent=self)
+                    if old: self.rows=decrypt(LEGACY.read_bytes(),old)
+                self.save()
+        except Exception:
+            logging.exception("Vault load failed")
+            messagebox.showerror("AltDesk","Could not load vault. Existing data was not overwritten. See startup.log.")
+            self.destroy()
+            return
         self.deiconify()
         c.CTkLabel(self,text="AltDesk",font=("Segoe UI",30,"bold")).pack(pady=14)
         self.user=c.CTkEntry(self,placeholder_text="Username",width=350); self.user.pack(pady=4)
@@ -128,7 +131,7 @@ try {
         logging.error("UI callback failed",exc_info=(typ,value,tb))
         messagebox.showerror("AltDesk","Unexpected error. See startup.log in "+str(ROOT))
     def save(self):
-        tmp=FILE.with_suffix(".tmp"); tmp.write_bytes(encrypt(self.rows,self.password)); os.replace(tmp,FILE)
+        tmp=FILE.with_suffix(".tmp"); tmp.write_bytes(win32crypt.CryptProtectData(json.dumps(self.rows).encode(),"AltDesk",None,None,None,0)); os.replace(tmp,FILE)
     def generate(self):
         self.user.delete(0,"end"); self.user.insert(0,"Alt"+"".join(secrets.choice(string.ascii_letters+string.digits) for _ in range(12)))
         self.pw.delete(0,"end"); self.pw.insert(0,"".join(secrets.choice(string.ascii_letters+string.digits+"!@#$%") for _ in range(24)))
@@ -148,7 +151,7 @@ try {
             except Exception: pass
         self.after(30000,clear)
     def backup(self):
-        dest=filedialog.asksaveasfilename(defaultextension=".bin",initialfile="altdesk-backup.bin")
+        dest=filedialog.asksaveasfilename(defaultextension=".dpapi",initialfile="altdesk-backup.dpapi")
         if dest: Path(dest).write_bytes(FILE.read_bytes())
     def refresh(self):
         for w in self.list.winfo_children(): w.destroy()
