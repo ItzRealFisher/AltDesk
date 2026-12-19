@@ -71,3 +71,8 @@ Install Python 3.12 and run build.cmd. Output: dist/AltDesk.exe.
 ## Security and limitations
 
 Vault files live in %LOCALAPPDATA%/AltDesk, outside the repository. DPAPI backups are generally usable only under the original Windows user and computer. Keep the old vault.bin if migrating. Software running as your Windows user may access your credentials. No bulk signup or session cookie extraction. Windows runtime and updater have not yet been independently tested. See SECURITY.md.
+
+### v1.3.0
+- Installer logs, replacement retries and restart working directory.
+- Edit PC assignment and optional numeric Roblox profile ID.
+- Standalone EXE bundles Python. Embedded signup, username checks and webhook remain pending.
