@@ -11,7 +11,7 @@ ROOT.mkdir(parents=True, exist_ok=True)
 FILE = ROOT / "vault.dpapi"
 LEGACY = ROOT / "vault.bin"
 MAGIC = b"ALTD1"
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 logging.basicConfig(filename=ROOT / "startup.log", level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 def key(password, salt):
     return Scrypt(salt=salt, length=32, n=2**15, r=8, p=1).derive(password.encode())
@@ -30,7 +30,7 @@ class App(c.CTk):
         self.closing=False
         self.protocol("WM_DELETE_WINDOW",self.close_app)
         self.title("AltDesk "+VERSION)
-        self.geometry("850x620")
+        self.geometry("900x680")
         self.update_idletasks()
         self.gate=c.CTkLabel(self,text="Checking for updates...",font=("Segoe UI",22)); self.gate.pack(pady=40)
         self.after(150,lambda:self.check_updates(silent=True))
@@ -65,6 +65,10 @@ class App(c.CTk):
         self.length=c.CTkOptionMenu(settings,values=["16","20","24","32"],width=80); self.length.pack(side="left",padx=4); self.length.set("24")
         self.user=c.CTkEntry(self,placeholder_text="Username",width=350); self.user.pack(pady=4)
         self.pw=c.CTkEntry(self,placeholder_text="Password",show="*",width=350); self.pw.pack(pady=4)
+        credentials=c.CTkFrame(self); credentials.pack(pady=4)
+        c.CTkButton(credentials,text="Copy username",command=lambda:self.copy(self.user.get()),width=125).pack(side="left",padx=4,pady=4)
+        c.CTkButton(credentials,text="Copy password",command=lambda:self.copy(self.pw.get()),width=125).pack(side="left",padx=4,pady=4)
+        c.CTkButton(credentials,text="Show / hide",command=lambda:self.pw.configure(show="" if self.pw.cget("show") else "*"),width=100).pack(side="left",padx=4,pady=4)
         self.pc=c.CTkOptionMenu(self,values=["Unassigned","Main PC","Mini PC","AMD PC"]); self.pc.pack(pady=4)
         bar=c.CTkFrame(self); bar.pack(pady=8)
         for title,fn in [("Generate",self.generate),("Roblox sign-in",self.open_signin),("Save account",self.add),("Backup",self.backup)]:
@@ -259,7 +263,7 @@ if __name__=="__main__":
     if "--signin" in sys.argv:
         try:
             import webview
-            webview.create_window("AltDesk - Roblox sign-in","https://www.roblox.com/login",width=1000,height=760)
+            webview.create_window("AltDesk - Roblox sign-in","https://www.roblox.com/login",width=1000,height=760,min_size=(640,480),confirm_close=True)
             webview.start(gui="edgechromium",private_mode=True)
         except Exception:
             logging.exception("Embedded sign-in failed")
