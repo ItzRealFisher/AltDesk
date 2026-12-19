@@ -11,7 +11,7 @@ ROOT.mkdir(parents=True, exist_ok=True)
 FILE = ROOT / "vault.dpapi"
 LEGACY = ROOT / "vault.bin"
 MAGIC = b"ALTD1"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 logging.basicConfig(filename=ROOT / "startup.log", level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 def key(password, salt):
     return Scrypt(salt=salt, length=32, n=2**15, r=8, p=1).derive(password.encode())
@@ -128,12 +128,19 @@ class App(c.CTk):
                 script=folder/"install.ps1"
                 script.write_text("""param([int]$OldPid,[string]$Target,[string]$Staged)
 $ErrorActionPreference = 'Stop'
+$log = Join-Path $env:LOCALAPPDATA "AltDesk/startup.log"
+Add-Content -LiteralPath $log -Value "Installer started"
 Wait-Process -Id $OldPid -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 3
 $backup = $Target + '.previous'
 try {
  Copy-Item -LiteralPath $Target -Destination $backup -Force
- Copy-Item -LiteralPath $Staged -Destination $Target -Force
- Start-Process -FilePath $Target
+ for ($i=0; $i -lt 30; $i++) {
+  try { Copy-Item -LiteralPath $Staged -Destination $Target -Force -ErrorAction Stop; break }
+  catch { if ($i -eq 29) { throw }; Start-Sleep -Seconds 1 }
+ }
+ Add-Content -LiteralPath $log -Value "Replacement completed"
+ Start-Process -FilePath $Target -WorkingDirectory (Split-Path -Parent $Target)
 } catch {
  if (Test-Path -LiteralPath $backup) { Copy-Item -LiteralPath $backup -Destination $Target -Force }
  Add-Content -LiteralPath (Join-Path $env:LOCALAPPDATA 'AltDesk/startup.log') -Value $_.Exception.Message
@@ -154,7 +161,9 @@ try {
         for name in list(env):
             if name.startswith("_PYI_") or name=="_MEIPASS2": env.pop(name,None)
         env["PYINSTALLER_RESET_ENVIRONMENT"]="1"
-        subprocess.Popen(["powershell.exe","-NoProfile","-ExecutionPolicy","RemoteSigned","-File",str(script),str(os.getpid()),str(exe),str(staged)],creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0),env=env)
+        logging.info("Launching installer for %s",exe)
+        with (ROOT/"installer.log").open("ab") as log:
+            subprocess.Popen(["powershell.exe","-NoProfile","-NonInteractive","-ExecutionPolicy","RemoteSigned","-File",str(script),str(os.getpid()),str(exe),str(staged)],creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0),env=env,stdout=log,stderr=log,cwd=str(script.parent))
         self.destroy()
     def report_callback_exception(self,typ,value,tb):
         logging.error("UI callback failed",exc_info=(typ,value,tb))
@@ -197,7 +206,13 @@ try {
             messagebox.showwarning("AltDesk","Username already saved"); return
         note=simpledialog.askstring("Edit account","Notes",initialvalue=r.get("notes",""),parent=self)
         if note is None: return
-        old=r.copy(); r.update(username=name,notes=note)
+        pc=simpledialog.askstring("Edit account","PC assignment",initialvalue=r.get("pc","Unassigned"),parent=self)
+        if pc is None: return
+        profile=simpledialog.askstring("Edit account","Roblox numeric user ID (optional)",initialvalue=r.get("profile_id",""),parent=self)
+        if profile is None: return
+        if profile and not re.fullmatch(r"[0-9]+",profile):
+            messagebox.showwarning("AltDesk","Enter a numeric user ID"); return
+        old=r.copy(); r.update(username=name,notes=note,pc=pc,profile_id=profile)
         try: self.save()
         except Exception:
             r.clear(); r.update(old); messagebox.showerror("AltDesk","Save failed"); return
@@ -208,6 +223,8 @@ try {
             if self.search.get().lower() not in r["username"].lower(): continue
             row=c.CTkFrame(self.list); row.pack(fill="x",pady=3)
             c.CTkLabel(row,text=r["username"]+"  |  "+r["pc"]).pack(side="left",padx=8)
+            if r.get("profile_id") and re.fullmatch(r"[0-9]+",r["profile_id"]):
+                c.CTkButton(row,text="Profile",width=65,command=lambda r=r:webbrowser.open("https://www.roblox.com/users/"+r["profile_id"]+"/profile")).pack(side="right",padx=3)
             c.CTkButton(row,text="Edit",width=55,command=lambda r=r:self.edit(r)).pack(side="right",padx=3)
             c.CTkButton(row,text="Delete",width=60,command=lambda r=r:self.remove(r)).pack(side="right",padx=3)
             for label,field in [("Copy user","username"),("Copy password","password")]:
