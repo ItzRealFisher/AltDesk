@@ -1,5 +1,11 @@
 # AltDesk
 
+### v1.3.2
+- Prevent duplicate update shutdown callbacks.
+- Declining an update now opens or retains the dashboard.
+- Use event-loop shutdown rather than destroying the root during update callbacks.
+
+
 Lightweight Windows account organizer and credential generator. Manual registration, local storage, no master password.
 
 ## Download
