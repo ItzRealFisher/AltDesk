@@ -9,7 +9,7 @@ Lightweight Windows account organizer and credential generator. Manual registrat
 ## Features
 
 - Random username and strong password generation
-- Official Roblox signup page (manual registration and verification)
+- Embedded manual Roblox sign-in window (Microsoft Edge WebView2 Runtime required)
 - Searchable account list and PC assignments
 - Windows DPAPI credential encryption
 - Startup update checks and checksum-verified updates with confirmation
@@ -76,3 +76,8 @@ Vault files live in %LOCALAPPDATA%/AltDesk, outside the repository. DPAPI backup
 - Installer logs, replacement retries and restart working directory.
 - Edit PC assignment and optional numeric Roblox profile ID.
 - Standalone EXE bundles Python. Embedded signup, username checks and webhook remain pending.
+
+### v1.3.1
+- Embedded manual Roblox sign-in via pywebview and WebView2 in a separate process.
+- No credential injection, registration automation or cookie extraction.
+- Windows runtime verification pending.
