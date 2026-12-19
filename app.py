@@ -11,7 +11,7 @@ ROOT.mkdir(parents=True, exist_ok=True)
 FILE = ROOT / "vault.dpapi"
 LEGACY = ROOT / "vault.bin"
 MAGIC = b"ALTD1"
-VERSION = "1.0.4"
+VERSION = "1.1.0"
 logging.basicConfig(filename=ROOT / "startup.log", level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 def key(password, salt):
     return Scrypt(salt=salt, length=32, n=2**15, r=8, p=1).derive(password.encode())
@@ -49,19 +49,33 @@ class App(c.CTk):
             return
         self.deiconify()
         c.CTkLabel(self,text="AltDesk",font=("Segoe UI",30,"bold")).pack(pady=14)
+        settings=c.CTkFrame(self); settings.pack(pady=4)
+        self.prefix=c.CTkEntry(settings,placeholder_text="Username prefix",width=180); self.prefix.pack(side="left",padx=4); self.prefix.insert(0,"Alt")
+        self.digits=c.CTkOptionMenu(settings,values=["2","3","4","5","6"],width=80); self.digits.pack(side="left",padx=4); self.digits.set("4")
+        self.length=c.CTkOptionMenu(settings,values=["16","20","24","32"],width=80); self.length.pack(side="left",padx=4); self.length.set("24")
         self.user=c.CTkEntry(self,placeholder_text="Username",width=350); self.user.pack(pady=4)
         self.pw=c.CTkEntry(self,placeholder_text="Password",show="*",width=350); self.pw.pack(pady=4)
         self.pc=c.CTkOptionMenu(self,values=["Unassigned","Main PC","Mini PC","AMD PC"]); self.pc.pack(pady=4)
         bar=c.CTkFrame(self); bar.pack(pady=8)
-        for title,fn in [("Generate",self.generate),("Open signup",lambda:webbrowser.open("https://www.roblox.com/")),("Save account",self.add),("Backup",self.backup)]:
+        for title,fn in [("Generate",self.generate),("Open signup",lambda:webbrowser.open("https://www.roblox.com/signup")),("Save account",self.add),("Backup",self.backup)]:
             c.CTkButton(bar,text=title,command=fn,fg_color="#7044ad",width=120).pack(side="left",padx=4,pady=6)
         self.search=c.CTkEntry(self,placeholder_text="Search accounts",width=350); self.search.pack(pady=5)
         self.search.bind("<KeyRelease>",lambda e:self.refresh())
         self.list=c.CTkScrollableFrame(self); self.list.pack(fill="both",expand=True,padx=20,pady=10)
         self.refresh()
         self.ready=True
+        c.CTkButton(self,text="Open RoPilot",command=self.open_ropilot).pack(pady=4)
         logging.info("Dashboard ready")
         c.CTkButton(self,text="Check for updates",command=self.check_updates).pack(pady=5)
+    def open_ropilot(self):
+        config=ROOT/"ropilot-path.txt"
+        path=config.read_text().strip() if config.exists() else ""
+        if not path or not Path(path).is_file():
+            path=filedialog.askopenfilename(title="Select RoPilot executable",filetypes=[("Windows executable","*.exe")])
+            if not path: return
+            config.write_text(path)
+        try: os.startfile(path)
+        except OSError: messagebox.showerror("AltDesk","Could not launch RoPilot.")
     def check_updates(self,silent=False):
         if getattr(self,"checking",False): return
         self.checking=True
@@ -80,7 +94,7 @@ class App(c.CTk):
         threading.Thread(target=worker,daemon=True).start()
     def offer_update(self,release,tag,newer,silent):
         if not newer:
-            if not silent: messagebox.showinfo("AltDesk","You are up to date.")
+            if not silent: messagebox.showinfo("AltDesk","You are up to date! Version "+VERSION)
             return
         if not getattr(sys,"frozen",False):
             webbrowser.open("https://github.com/ItzRealFisher/AltDesk/releases/latest")
@@ -133,8 +147,8 @@ try {
     def save(self):
         tmp=FILE.with_suffix(".tmp"); tmp.write_bytes(win32crypt.CryptProtectData(json.dumps(self.rows).encode(),"AltDesk",None,None,None,0)); os.replace(tmp,FILE)
     def generate(self):
-        self.user.delete(0,"end"); self.user.insert(0,"Alt"+"".join(secrets.choice(string.ascii_letters+string.digits) for _ in range(12)))
-        self.pw.delete(0,"end"); self.pw.insert(0,"".join(secrets.choice(string.ascii_letters+string.digits+"!@#$%") for _ in range(24)))
+        self.user.delete(0,"end"); self.user.insert(0,(self.prefix.get().strip() or "Alt")[:20-int(self.digits.get())]+"".join(secrets.choice(string.digits) for _ in range(int(self.digits.get()))))
+        self.pw.delete(0,"end"); self.pw.insert(0,"".join(secrets.choice(string.ascii_letters+string.digits+"!@#$%") for _ in range(int(self.length.get()))))
     def add(self):
         u,p=self.user.get().strip(),self.pw.get()
         if not u or not p: return
@@ -153,12 +167,20 @@ try {
     def backup(self):
         dest=filedialog.asksaveasfilename(defaultextension=".dpapi",initialfile="altdesk-backup.dpapi")
         if dest: Path(dest).write_bytes(FILE.read_bytes())
+    def remove(self,r):
+        if not messagebox.askyesno("AltDesk","Remove "+r["username"]+"?"): return
+        index=self.rows.index(r); self.rows.pop(index)
+        try: self.save()
+        except Exception:
+            self.rows.insert(index,r); messagebox.showerror("AltDesk","Save failed"); return
+        self.refresh()
     def refresh(self):
         for w in self.list.winfo_children(): w.destroy()
         for r in self.rows:
             if self.search.get().lower() not in r["username"].lower(): continue
             row=c.CTkFrame(self.list); row.pack(fill="x",pady=3)
             c.CTkLabel(row,text=r["username"]+"  |  "+r["pc"]).pack(side="left",padx=8)
+            c.CTkButton(row,text="Delete",width=60,command=lambda r=r:self.remove(r)).pack(side="right",padx=3)
             for label,field in [("Copy user","username"),("Copy password","password")]:
                 c.CTkButton(row,text=label,width=100,command=lambda r=r,f=field:self.copy(r[f])).pack(side="right",padx=3,pady=5)
 if __name__=="__main__":
