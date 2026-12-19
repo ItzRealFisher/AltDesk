@@ -11,7 +11,7 @@ ROOT.mkdir(parents=True, exist_ok=True)
 FILE = ROOT / "vault.dpapi"
 LEGACY = ROOT / "vault.bin"
 MAGIC = b"ALTD1"
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 logging.basicConfig(filename=ROOT / "startup.log", level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 def key(password, salt):
     return Scrypt(salt=salt, length=32, n=2**15, r=8, p=1).derive(password.encode())
@@ -27,13 +27,19 @@ class App(c.CTk):
     def __init__(self):
         super().__init__()
         self.ready=False
+        self.closing=False
+        self.protocol("WM_DELETE_WINDOW",self.close_app)
         self.title("AltDesk "+VERSION)
         self.geometry("850x620")
         self.update_idletasks()
         self.gate=c.CTkLabel(self,text="Checking for updates...",font=("Segoe UI",22)); self.gate.pack(pady=40)
         self.after(150,lambda:self.check_updates(silent=True))
+    def close_app(self):
+        if self.closing: return
+        self.closing=True
+        self.quit()
     def open_dashboard(self):
-        if not self.ready:
+        if not self.ready and not self.closing:
             self.gate.destroy()
             self.unlock()
     def unlock(self):
@@ -49,7 +55,7 @@ class App(c.CTk):
         except Exception:
             logging.exception("Vault load failed")
             messagebox.showerror("AltDesk","Could not load vault. Existing data was not overwritten. See startup.log.")
-            self.destroy()
+            self.close_app()
             return
         self.deiconify()
         c.CTkLabel(self,text="AltDesk",font=("Segoe UI",30,"bold")).pack(pady=14)
@@ -93,7 +99,7 @@ class App(c.CTk):
         try: os.startfile(path)
         except OSError: messagebox.showerror("AltDesk","Could not launch RoPilot.")
     def check_updates(self,silent=False):
-        if getattr(self,"checking",False): return
+        if self.closing or getattr(self,"checking",False): return
         self.checking=True
         def worker():
             try:
@@ -104,12 +110,15 @@ class App(c.CTk):
                 newer=tuple(map(int,tag.lstrip("v").split(".")))>tuple(map(int,VERSION.split(".")))
                 self.after(0,lambda:self.offer_update(release,tag,newer,silent))
             except Exception:
+                self.checking=False
                 logging.exception("Update check failed")
                 if not self.ready: self.after(0,self.open_dashboard)
                 elif not silent: self.after(0,lambda:messagebox.showinfo("AltDesk","No release available or update check failed."))
-            finally: self.checking=False
+
         threading.Thread(target=worker,daemon=True).start()
     def offer_update(self,release,tag,newer,silent):
+        if self.closing: return
+        self.checking=False
         if not newer:
             if not self.ready: self.open_dashboard()
             if not silent: messagebox.showinfo("AltDesk","You are up to date! Version "+VERSION)
@@ -117,8 +126,10 @@ class App(c.CTk):
         if not getattr(sys,"frozen",False):
             webbrowser.open("https://github.com/ItzRealFisher/AltDesk/releases/latest")
             return
-        if not messagebox.askyesno("AltDesk","Update "+tag+" is required. Install now? Selecting No closes AltDesk."):
-            self.destroy(); return
+        if not messagebox.askyesno("AltDesk","Update "+tag+" is available. Install now?"):
+            if not self.ready: self.open_dashboard()
+            return
+        self.checking=True
         def worker():
             try:
                 base="https://github.com/ItzRealFisher/AltDesk/releases/download/"+tag+"/"
@@ -165,10 +176,13 @@ try {
                 self.after(0,lambda:self.update_failed(release,tag))
         threading.Thread(target=worker,daemon=True).start()
     def update_failed(self,release,tag):
-        if messagebox.askretrycancel("AltDesk","Required update failed. See startup.log. Retry?"):
+        self.checking=False
+        if self.closing: return
+        if messagebox.askretrycancel("AltDesk","Update failed. See startup.log. Retry?"):
             self.offer_update(release,tag,True,False)
-        else: self.destroy()
+        elif not self.ready: self.open_dashboard()
     def install_update(self,script,exe,staged):
+        if self.closing: return
         env=os.environ.copy()
         for name in list(env):
             if name.startswith("_PYI_") or name=="_MEIPASS2": env.pop(name,None)
@@ -176,7 +190,7 @@ try {
         logging.info("Launching installer for %s",exe)
         with (ROOT/"installer.log").open("ab") as log:
             subprocess.Popen(["powershell.exe","-NoProfile","-NonInteractive","-ExecutionPolicy","RemoteSigned","-File",str(script),str(os.getpid()),str(exe),str(staged)],creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0),env=env,stdout=log,stderr=log,cwd=str(script.parent))
-        self.destroy()
+        self.close_app()
     def report_callback_exception(self,typ,value,tb):
         logging.error("UI callback failed",exc_info=(typ,value,tb))
         messagebox.showerror("AltDesk","Unexpected error. See startup.log in "+str(ROOT))
