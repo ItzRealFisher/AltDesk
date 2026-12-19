@@ -1,0 +1,2 @@
+# Security
+Vault data is stored outside the repository in LOCALAPPDATA/AltDesk/vault.bin. Encryption uses AES-GCM with a scrypt-derived master password key. Keep backups and your master password safe. To restore, close the app and replace vault.bin with your encrypted backup. No cookie extraction, automated registration, or network credential transmission is implemented. Clipboard history may retain copied credentials. This initial source has not been independently audited or tested on Windows.
