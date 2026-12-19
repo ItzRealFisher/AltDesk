@@ -1,1 +1,45 @@
 # AltDesk
+
+Lightweight Windows account organizer and credential generator. Manual registration, local storage, no master password.
+
+## Download
+
+[Latest Windows release](https://github.com/ItzRealFisher/AltDesk/releases/latest) — download AltDesk.exe once the build succeeds. Windows 10/11; no Python required for the compiled release.
+
+## Features
+
+- Random username and strong password generation
+- Official Roblox signup page (manual registration and verification)
+- Searchable account list and PC assignments
+- Windows DPAPI credential encryption
+- Startup update checks and checksum-verified updates with confirmation
+- Local encrypted backups
+
+## Changelog
+
+### 1.0.4
+- Removed mandatory master password; Windows user account protects the vault.
+- Optional one-time migration from legacy encrypted vault.
+- Added pywin32 dependency.
+- Updated README and download instructions.
+
+### 1.0.3
+- Added GitHub Actions Windows release workflow.
+- Added executable update download, digest verification and restart.
+
+### 1.0.2
+- Reworked startup authentication and added persistent error logging.
+
+### 1.0.1
+- Fixed crash when password setup failed or was cancelled.
+
+### 1.0.0
+- Initial dashboard, credential generation, encrypted storage and build script.
+
+## Build from source
+
+Install Python 3.12 and run build.cmd. Output: dist/AltDesk.exe.
+
+## Security and limitations
+
+Vault files live in %LOCALAPPDATA%/AltDesk, outside the repository. DPAPI backups are generally usable only under the original Windows user and computer. Keep the old vault.bin if migrating. Software running as your Windows user may access your credentials. No bulk signup or session cookie extraction. Windows runtime and updater have not yet been independently tested. See SECURITY.md.
