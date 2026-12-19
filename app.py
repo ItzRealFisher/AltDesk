@@ -22,6 +22,7 @@ c.set_default_color_theme("dark-blue")
 class App(c.CTk):
     def __init__(self):
         super().__init__()
+        self.ready=False
         self.withdraw()
         self.title("AltDesk 1.0")
         self.geometry("850x620")
@@ -33,8 +34,9 @@ class App(c.CTk):
                 if len(self.password)<12: raise ValueError("Use at least 12 characters")
                 if simpledialog.askstring("AltDesk","Confirm master password",show="*",parent=self)!=self.password: raise ValueError("Passwords do not match")
                 self.rows=[]; self.save()
-        except Exception:
-            messagebox.showerror("AltDesk","Could not unlock or create vault.",parent=self); self.destroy(); return
+        except Exception as exc:
+            detail = str(exc) if isinstance(exc, (ValueError, OSError)) else type(exc).__name__
+            messagebox.showerror("AltDesk","Could not unlock or create vault: "+detail,parent=self); self.destroy(); return
         self.deiconify()
         c.CTkLabel(self,text="AltDesk",font=("Segoe UI",30,"bold")).pack(pady=14)
         self.user=c.CTkEntry(self,placeholder_text="Username",width=350); self.user.pack(pady=4)
@@ -47,6 +49,7 @@ class App(c.CTk):
         self.search.bind("<KeyRelease>",lambda e:self.refresh())
         self.list=c.CTkScrollableFrame(self); self.list.pack(fill="both",expand=True,padx=20,pady=10)
         self.refresh()
+        self.ready=True
     def save(self):
         tmp=FILE.with_suffix(".tmp"); tmp.write_bytes(encrypt(self.rows,self.password)); os.replace(tmp,FILE)
     def generate(self):
@@ -79,4 +82,6 @@ class App(c.CTk):
             for label,field in [("Copy user","username"),("Copy password","password")]:
                 c.CTkButton(row,text=label,width=100,command=lambda r=r,f=field:self.copy(r[f])).pack(side="right",padx=3,pady=5)
 if __name__=="__main__":
-    App().mainloop()
+    app=App()
+    if app.ready:
+        app.mainloop()
