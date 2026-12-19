@@ -17,6 +17,16 @@ Lightweight Windows account organizer and credential generator. Manual registrat
 
 ## Changelog
 
+### 1.1.0
+- Custom username prefix and 2–6 random digits.
+- Configurable password length (16–32 characters).
+- Direct signup URL (browser-based manual registration).
+- Configurable RoPilot executable launcher.
+- Account deletion with confirmation.
+- Explicit current-version message in update checker.
+- Embedded registration, portable export and updater runtime verification remain pending.
+
+
 ### 1.0.4
 - Removed mandatory master password; Windows user account protects the vault.
 - Optional one-time migration from legacy encrypted vault.
