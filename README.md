@@ -17,6 +17,13 @@ Lightweight Windows account organizer and credential generator. Manual registrat
 
 ## Changelog
 
+### 1.1.2
+- Check for published updates before opening the dashboard.
+- Require installation when a newer release is detected; declining closes the app.
+- Retry or close on download failure; allow offline startup if release check fails.
+- Windows runtime verification pending.
+
+
 ### 1.1.1
 - Reset inherited PyInstaller environment during updater restart to address missing Python DLL errors.
 - Windows runtime verification pending.
